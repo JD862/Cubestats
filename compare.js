@@ -138,9 +138,17 @@ const Compare = (() => {
       list.push(['How often you beat your practice times in competition', bars(levels.map(p => ({ label: p === 50 ? 'Median' : p < 50 ? `Fastest ${p}%` : `Slowest ${100 - p}%`, tip: `Faster than ${sec(q(p))}, the cut-off for ${name(p)}` })),
         [{ name: 'of practice solves', color: OUT, vals: levels }, { name: 'of competition solves', color: IN, vals: levels.map(p => 100 * inT.filter(t => t < q(p)).length / inT.length) }], pct),
       [[OUT, 'Practice'], [IN, 'Competition']],
-      'Each pair of bars is a practice time. The bars show what share of your solves beat it: practice on the left, competition on the right. An orange bar taller than the blue one means you beat that time more often in competition.']);
+      'How often your solves beat each of your practice times; an orange bar taller than the blue one means you beat it more often in competition.']);
     }
-    return list;
+    const NOTES = {
+      'Averages over time, month by month': 'Your average each month in practice and in competition; lines join months with no solves.',
+      'Each competition vs the 30 days before': 'Your best official average at each competition next to your practice average in the month before it.',
+      'Competition gap (above the line: slower in comp)': 'How much slower (above the line) or faster (below) each competition was than your practice the month before.',
+      'Consistency: spread (standard deviation)': 'How much your times vary; a shorter bar means steadier solving.',
+      'Consistency: DNF rate': 'The share of solves that were DNFs.',
+      'Best and worst': 'Your fastest single and average, and your slowest finished single, in practice and in competition.',
+    };
+    return list.map(([title, plot, legend, note]) => [title, plot, legend, note || NOTES[title]]);
   }
   return { cards };
 })();

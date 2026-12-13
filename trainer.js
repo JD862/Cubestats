@@ -5,7 +5,7 @@ const Trainer = (() => {
   const GREY = '#77777a', LAST_LAYER = ['oll', 'eoll', 'cpll', 'pll', 'ort', 'cll', 'pbl'], TWO = ['ort', 'cll', 'pbl'];
   // results: { caseId: [{ t, d }] } with t in ms, or null for a miss. pool: which marks are trained.
   // groups: the group last used in each event.
-  const DEFAULTS = { event: '3x3', methods: { '3x3': 'CFOP' }, groups: { '3x3': 'PLL' }, order: 'random', band: 'all', sort: 'set', learnt: [], learning: [], pool: 'marked', extra: {}, picture: true, listBand: 'all', listShow: 'all', caseGroup: 'all', listGroup: 'all', listPicture: true, results: {}, edits: {}, alt: {}, useAlt: [], custom: [] };
+  const DEFAULTS = { view: 'home', event: '3x3', methods: { '3x3': 'CFOP' }, groups: { '3x3': 'PLL' }, order: 'random', band: 'all', sort: 'set', learnt: [], learning: [], pool: 'marked', extra: {}, picture: true, listBand: 'all', listShow: 'all', caseGroup: 'all', listGroup: 'all', listPicture: true, results: {}, edits: {}, alt: {}, useAlt: [], custom: [] };
   let st = structuredClone(DEFAULTS);
   let cur = null, queue = [], phase = 'idle', started = 0, frame = 0, last = null, editing = null, ready = false;
   let picked = new Set(), anchor = null; // cases selected with Ctrl+click, and where a Shift+click range starts
@@ -13,13 +13,15 @@ const Trainer = (() => {
   const store = () => ready && setKV('trainer', st).catch(() => { $('trmsg').textContent = SAVE_FAILED; });
   const methodNames = () => Object.keys(METHODS[st.event]);
   const method = () => (methodNames().includes(st.methods[st.event]) ? st.methods[st.event] : methodNames()[0]);
-  const groupNames = () => [...METHODS[st.event][method()], 'Custom', 'Learnt'];
+  const MARKED = ['Learning', 'Learnt']; // sets made of every case with that mark, across the event
+  const groupNames = () => [...METHODS[st.event][method()], 'Custom', ...MARKED];
   const allCases = () => [...new Map(Object.values(ALG_EVENTS[st.event]).flat().map(c => [c.id, c])).values()]; // sets shared by methods appear once
   const group = () => (groupNames().includes(st.groups[st.event]) ? st.groups[st.event] : groupNames()[0]);
   const customCases = () => st.custom.filter(c => (c.event || '3x3') === st.event);
   const cases = () => {
     if (group() === 'Custom') return customCases();
     if (group() === 'Learnt') return [...allCases(), ...customCases()].filter(isLearnt); // every learnt case of the event
+    if (group() === 'Learning') return [...allCases(), ...customCases()].filter(isLearning);
     return ALG_EVENTS[st.event][group()];
   };
   // Every case has a main alg and may have a secondary one (st.alt); useAlt lists the cases trained with the secondary.
@@ -38,17 +40,18 @@ const Trainer = (() => {
   const sorted = () => st.order === 'easy' || st.order === 'hard';
   const byLevel = (a, b) => (st.order === 'hard' ? level(b) - level(a) : level(a) - level(b));
   // Other sets of the event that are trained along with the chosen one.
-  const extraSets = () => (st.extra[st.event] || []).filter(g => g !== group() && g !== 'Learnt' && groupNames().includes(g));
+  const extraSets = () => (st.extra[st.event] || []).filter(g => g !== group() && !MARKED.includes(g) && groupNames().includes(g));
   const extraCases = () => {
     const own = new Set(cases().map(c => c.id));
     return extraSets().flatMap(g => (g === 'Custom' ? customCases() : ALG_EVENTS[st.event][g])).filter(c => !own.has(c.id));
   };
-  const groupOf = c => (group() === 'Learnt' ? c.set || 'Custom' : c.group || 'No group'); // the Learnt set is grouped by set
+  const groupOf = c => (MARKED.includes(group()) ? c.set || 'Custom' : c.group || 'No group'); // the Learning and Learnt sets are grouped by set
   const caseGroups = () => [...new Set(cases().map(groupOf))];
   const matches = (c, band, show, grp) => (grp === 'all' || groupOf(c) === grp) && (band === 'all' || bandOf(level(c)) === band) && hasStatus(c, show);
   // Cases to train: in the chosen difficulty, easiest or hardest first when that order is chosen.
   const visible = () => {
-    const list = [...cases().filter(c => matches(c, st.band, st.pool, st.caseGroup)), ...extraCases().filter(c => matches(c, st.band, st.pool, 'all'))];
+    const pool = MARKED.includes(group()) ? 'all' : st.pool; // these sets are already chosen by their mark
+    const list = [...cases().filter(c => matches(c, st.band, pool, st.caseGroup)), ...extraCases().filter(c => matches(c, st.band, pool, 'all'))];
     return sorted() ? list.sort(byLevel) : list;
   };
   // The case list has its own filters and order; they never change what is trained.
@@ -197,7 +200,7 @@ const Trainer = (() => {
       $(id).setAttribute('aria-pressed', yes);
     }
     if (!cur) {
-      $('trsetup').textContent = (cases().length || extraCases().length) ? ([...cases(), ...extraCases()].some(c => hasStatus(c, st.pool)) ? 'No cases match the trainer’s filters.' : NO_POOL[st.pool]) : group() === 'Learnt' ? 'Mark cases as learnt and they will appear here.' : 'Add your own algs below to train them.';
+      $('trsetup').textContent = (cases().length || extraCases().length) ? ([...cases(), ...extraCases()].some(c => hasStatus(c, st.pool)) ? 'No cases match the trainer’s filters.' : NO_POOL[st.pool]) : group() === 'Learnt' ? 'Mark cases as learnt and they will appear here.' : group() === 'Learning' ? 'Mark cases as learning and they will appear here.' : 'Add your own algs below to train them.';
       return;
     }
     $('trsetup').textContent = cur.text ?? (Cube.text(cur.moves) || '(already set up)');
@@ -387,7 +390,7 @@ const Trainer = (() => {
     st.learning = not(st.learning);
     st.learnt = not(st.learnt);
     if (op !== 'none') st[op].push(...ids);
-    if (group() === 'Learnt') fillCaseGroups();
+    if (MARKED.includes(group())) fillCaseGroups();
     selectionChanged();
     if (phase === 'idle') drawCase();
   }
@@ -398,7 +401,7 @@ const Trainer = (() => {
       st[k] = st[k].filter(i => i !== id);
       if (k === status) st[k].push(id);
     }
-    if (group() === 'Learnt') fillCaseGroups();
+    if (MARKED.includes(group())) fillCaseGroups();
   }
   function setStatus(c, status) {
     putStatus(c.id, status);
@@ -481,7 +484,7 @@ const Trainer = (() => {
   }
   function fillExtra() {
     const on = extraSets();
-    $('trextralist').replaceChildren(...groupNames().filter(g => g !== group() && g !== 'Learnt').map(g => {
+    $('trextralist').replaceChildren(...groupNames().filter(g => g !== group() && !MARKED.includes(g)).map(g => {
       const l = el('label'), b = el('input');
       b.type = 'checkbox';
       b.value = g;
@@ -500,6 +503,7 @@ const Trainer = (() => {
     picked.clear();
     anchor = null;
     $('trevent').value = st.event;
+    $('trtitle').textContent = `${st.event} · ${group()}`;
     $('trmethod').replaceChildren(...methodNames().map(m => new Option(m, m)));
     $('trmethod').value = method();
     $('trmethodbox').hidden = methodNames().length < 2;
@@ -528,7 +532,172 @@ const Trainer = (() => {
   }
 
   /* ---------- pages ---------- */
-  const onTrainer = () => !$('page-trainer').hidden;
+  const onPage = () => !$('page-trainer').hidden;
+  const onTrainer = () => !$('page-trainer').hidden && !$('trtrain').hidden; // the timer only listens on the training view
+
+  /* ---------- printable alg sheet ---------- */
+  // A sheet of every case marked learning in one event, laid out like a printed alg list. The browser's print window saves it as a PDF.
+  function openSheet(event) {
+    const was = st.event;
+    st.event = event; // the helpers below read the event from st
+    const list = [...allCases(), ...customCases()].filter(isLearning);
+    const bySet = new Map();
+    for (const c of list) { const k = c.set || 'Custom'; if (!bySet.has(k)) bySet.set(k, []); bySet.get(k).push(c); }
+    const sheet = $('sheet'), body = el('div', null, 'sheetbody');
+    const head = el('header', null, 'sheethead');
+    head.append(el('h1', `${event} algs I'm learning`), el('p', `${list.length} case${list.length === 1 ? '' : 's'} · ${dayKey(new Date())}`));
+    body.append(head);
+    if (!list.length) body.append(el('p', `No ${event} cases are marked learning yet. Tick Learning in the case list, then come back.`, 'sheetempty'));
+    for (const [set, cs] of bySet) {
+      const sec = el('section', null, 'sheetset'), grid = el('div', null, 'sheetgrid');
+      sec.append(el('h2', `${set} (${cs.length})`));
+      for (const c of cs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
+        const card = el('article', null, 'sheetcard'), state = setupState(c), alg = algOf(c), other = [mainAlg(c), st.alt[c.id]].find(a => a && a !== alg);
+        if (state && view(c, state)) card.append(picture(c, state, 84));
+        const text = el('div', null, 'sheettext');
+        // each bracketed group stays on one line
+        const algLine = (a, cls, lead = '') => { const p = el('p', lead, cls); for (const g of Cube.grouped(a).match(/\([^)]*\)|\S+/g) || []) p.append(el('span', g), ' '); return p; };
+        text.append(el('h3', c.name), algLine(alg, 'sheetalg'));
+        if (other) text.append(algLine(other, 'sheetalt', 'Also: '));
+        card.append(text);
+        grid.append(card);
+      }
+      sec.append(grid);
+      body.append(sec);
+    }
+    st.event = was;
+    const bar = el('div', null, 'sheetbar'), print = el('button', 'Print / Save as PDF', 'primary'), close = el('button', 'Close');
+    print.type = close.type = 'button';
+    print.disabled = !list.length;
+    print.onclick = () => print_();
+    close.onclick = closeSheet;
+    bar.append(el('p', 'In the print window, choose "Save as PDF" to keep a copy.', 'note'), print, close);
+    sheet.replaceChildren(bar, body);
+    sheet.hidden = false;
+    document.body.classList.add('sheeton');
+    scrollTo(0, 0);
+  }
+  const print_ = () => window.print();
+  function closeSheet() { $('sheet').hidden = true; document.body.classList.remove('sheeton'); }
+
+  /* ---------- home ---------- */
+  const casesOf = (event, set) => (set === 'Custom' ? st.custom.filter(c => (c.event || '3x3') === event) : ALG_EVENTS[event][set] || []);
+  function progress(list) {
+    const learnt = list.filter(isLearnt).length, learning = list.filter(isLearning).length, n = list.length;
+    const bar = el('div', null, 'trbar'), a = el('span', null, 'trbarlearnt'), b = el('span', null, 'trbarlearning');
+    a.style.width = (n ? 100 * learnt / n : 0) + '%';
+    b.style.width = (n ? 100 * learning / n : 0) + '%';
+    bar.append(a, b);
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `${learnt} of ${n} learnt, ${learning} learning`);
+    return { bar, text: `${learnt}/${n} learnt${learning ? `, ${learning} learning` : ''}`, learnt, learning, n };
+  }
+  function lastPractised(ids) {
+    let t = 0;
+    for (const id of ids) for (const r of st.results[id] || []) if (r.d > t) t = r.d;
+    return t;
+  }
+  // Opens the training view on a set; with no arguments it continues where you left off.
+  function openSet(event, methodName, set) {
+    if (event) {
+      st.event = event;
+      st.methods = { ...st.methods, [event]: methodName };
+      st.groups = { ...st.groups, [event]: set };
+    }
+    st.view = 'train';
+    store();
+    showView();
+    refresh();
+  }
+  function goHome() {
+    if (phase !== 'idle') cancel();
+    st.view = 'home';
+    store();
+    showView();
+  }
+  function showView() {
+    const home = st.view !== 'train';
+    $('trhome').hidden = !home;
+    $('trtrain').hidden = home;
+    if (home) drawHome();
+  }
+  function drawHome() {
+    const m = METHODS[st.event] ? method() : '', set = st.groups[st.event] || '';
+    const here = set && !MARKED.includes(set) ? progress(casesOf(st.event, set)) : null, c = $('trcontinue');
+    const go = el('button', 'Continue training', 'primary');
+    go.type = 'button';
+    go.onclick = () => openSet();
+    c.replaceChildren(el('h2', 'Continue'), el('p', `${st.event} · ${m} · ${group()}`, 'trwhere'), ...(here ? [here.bar, el('p', here.text, 'note')] : []), go);
+
+    // totals across every event
+    const all = Object.keys(ALG_EVENTS).flatMap(e => [...new Map(Object.values(ALG_EVENTS[e]).flat().map(x => [x.id, x])).values()]);
+    const attempts = Object.values(st.results).reduce((a, r) => a + r.length, 0);
+    $('trtotals').replaceChildren(...[[all.filter(isLearnt).length, 'cases learnt'], [all.filter(isLearning).length, 'cases learning'], [attempts.toLocaleString(), 'timed attempts']]
+      .map(([v, k]) => { const d = el('div'); d.append(el('b', String(v)), el('span', k)); return d; }));
+
+    $('trevents').replaceChildren(...Object.keys(ALG_EVENTS).map(event => {
+      const card = el('section', null, 'card trevent'), every = [...new Map(Object.values(ALG_EVENTS[event]).flat().map(x => [x.id, x])).values()], p = progress(every);
+      const when = lastPractised(every.map(x => x.id)), head = el('div', null, 'trevhead');
+      head.append(el('h2', event), el('span', when ? `Last trained ${dayKey(new Date(when))}` : 'Not trained yet', 'note'));
+      card.append(head, p.bar, el('p', p.text, 'note'));
+      // Only the chosen method's sets are shown; events with several methods get a switch to choose one.
+      const names = Object.keys(METHODS[event]), name = METHODS[event][st.methods[event]] ? st.methods[event] : names[0];
+      if (names.length > 1) {
+        const pick = el('div', null, 'trmethods');
+        pick.setAttribute('role', 'radiogroup');
+        pick.setAttribute('aria-label', `${event} method`);
+        for (const n of names) {
+          const b = el('button', n);
+          b.type = 'button';
+          b.setAttribute('role', 'radio');
+          b.setAttribute('aria-checked', n === name);
+          b.onclick = () => { st.methods = { ...st.methods, [event]: n }; if (st.event === event) refresh(); store(); drawHome(); };
+          pick.append(b);
+        }
+        card.append(el('p', 'Method', 'trmlabel'), pick);
+      }
+      const grid = el('div', null, 'trsets');
+      for (const s of METHODS[event][name]) {
+        const list = casesOf(event, s), q = progress(list), b = el('button', null, 'trsetbtn');
+        b.type = 'button';
+        b.append(el('b', s), el('span', `${list.length} cases`), q.bar, el('span', q.text, 'note'));
+        b.onclick = () => openSet(event, name, s);
+        grid.append(b);
+      }
+      card.append(grid);
+      const extras = el('div', null, 'actions'), custom = casesOf(event, 'Custom').length;
+      // Mark every case of the chosen method learnt, or take those marks off again.
+      const methodCases = [...new Map(METHODS[event][name].flatMap(g => casesOf(event, g)).map(x => [x.id, x])).values()];
+      const done = methodCases.length > 0 && methodCases.every(isLearnt), whole = el('button', done ? `Unmark ${name}` : `Mark all of ${name} learnt`, done ? '' : 'primary');
+      whole.type = 'button';
+      whole.onclick = async () => {
+        const ids = new Set(methodCases.map(x => x.id));
+        const q = done ? `Take the learnt mark off all ${ids.size} ${event} ${name} cases?` : `Mark all ${ids.size} ${event} ${name} cases as learnt? Cases marked learning become learnt.`;
+        if (!(await ask(q, done ? 'Unmark all' : 'Mark learnt'))) return;
+        st.learning = st.learning.filter(id => !ids.has(id));
+        st.learnt = st.learnt.filter(id => !ids.has(id));
+        if (!done) st.learnt.push(...ids);
+        queue = [];
+        store();
+        refresh();
+        drawHome();
+      };
+      extras.append(whole);
+      const nLearning = every.filter(isLearning).length + casesOf(event, 'Custom').filter(isLearning).length;
+      const pdf = el('button', `Alg sheet of learning (${nLearning})`);
+      pdf.type = 'button';
+      pdf.onclick = () => openSheet(event);
+      extras.append(pdf);
+      for (const [label, s] of [[`Train all learning (${nLearning})`, 'Learning'], [`Learnt cases (${every.filter(isLearnt).length})`, 'Learnt'], [`Custom algs (${custom})`, 'Custom']]) {
+        const b = el('button', label);
+        b.type = 'button';
+        b.onclick = () => openSet(event, METHODS[event][st.methods[event]] ? st.methods[event] : Object.keys(METHODS[event])[0], s); // keep the event's method
+        extras.append(b);
+      }
+      card.append(extras);
+      return card;
+    }));
+  }
   function showPage(name) {
     if (phase !== 'idle') cancel();
     for (const p of ['stats', 'trainer']) {
@@ -543,7 +712,10 @@ const Trainer = (() => {
   async function init() {
     $('trevent').append(...Object.keys(ALG_EVENTS).map(e => new Option(e, e)));
     $('trevent').onchange = () => { st.event = $('trevent').value; $('trevent').blur(); refresh(); store(); };
-    for (const p of ['stats', 'trainer']) $('nav-' + p).onclick = () => showPage(p);
+    for (const p of ['stats', 'trainer']) $('nav-' + p).onclick = () => { if (p === 'trainer' && onPage()) return goHome(); showPage(p); }; // clicking Alg trainer again goes home
+    $('trhomebtn').onclick = goHome;
+    $('trsheetbtn').onclick = () => openSheet(st.event);
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
     $('trmethod').onchange = () => { st.methods = { ...st.methods, [st.event]: $('trmethod').value }; $('trmethod').blur(); refresh(); store(); };
     $('trset').onchange = () => { st.groups = { ...st.groups, [st.event]: $('trset').value }; $('trset').blur(); refresh(); store(); };
     $('trorder').onchange = () => { st.order = $('trorder').value; $('trorder').blur(); queue = []; if (phase === 'idle') next(); store(); drawList(); };
@@ -631,6 +803,7 @@ const Trainer = (() => {
     if (!ALG_EVENTS[st.event]) st.event = '3x3';
     last = null;
     refresh();
+    showView();
   }
   return { init, load, busy: () => phase !== 'idle' || !!editing };
 })();

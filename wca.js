@@ -131,10 +131,23 @@ const WCA = (() => {
     for (const r of used) if (r.avg < best) best = r.avg;
     const both = out.length > 0;
 
+    // How many times a record was beaten, counting from the first value.
+    const improved = vals => String(Math.max(0, Stats.records(Float64Array.from(vals)).at.length - 1));
+    // Averages in time order: in comp, each round's official average; out of comp, the rolling average of 5.
+    const averages = list => {
+      const out = [], seen = new Set();
+      const ao5 = Stats.rolling(list.map(x => (x.src === 'wca' ? NaN : toMs(x))), 5, dnfMode); // practice only, so rounds are not mixed in
+      list.forEach((x, i) => {
+        if (x.src === 'wca') { if (!seen.has(x.r)) { seen.add(x.r); out.push({ d: x.date, v: ev.rounds[x.r].avg }); } }
+        else if (!Number.isNaN(ao5[i])) out.push({ d: x.date, v: ao5[i] });
+      });
+      return out.every(p => p.d != null) ? out.sort((a, b) => a.d - b.d).map(p => p.v) : out.map(p => p.v);
+    };
     const stats = list => {
       const t = list.map(toMs), s = Stats.summary(t), dnf = list.filter(x => x.pen === 'DNF').length, o = {
         Solves: s.n.toLocaleString(), 'Best single': s.best, 'Average (5% trimmed)': s.average, Median: s.median, 'Std. deviation': s.sd,
         'DNF rate': `${(s.n ? 100 * dnf / s.n : 0).toFixed(1)}%`,
+        'Single record improved': improved(t), 'Average record improved': improved(averages(list).filter(v => !Number.isNaN(v))),
       };
       for (const n of sizes) o[`Best average of ${n}`] = Stats.records(Stats.rolling(t, n, dnfMode)).best;
       return o;

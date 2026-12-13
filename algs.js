@@ -6,8 +6,8 @@ const METHODS = {
   '2x2': { Ortega: ['Ortega OLL', 'Ortega PBL'], CLL: ['CLL'] },
   OH: { CFOP: ['F2L', '2-look OLL', 'OLL', '2-look PLL', 'PLL'] },
   Blind: { 'M2 and Old Pochmann': ['M2 edges', 'OP corners'] },
-  '4x4': { Reduction: ['Parity', '2-look OLL', 'OLL', '2-look PLL', 'PLL'] },
-  '5x5': { Reduction: ['Edge parity', '2-look OLL', 'OLL', '2-look PLL', 'PLL'] },
+  '4x4': { Reduction: ['Parity'] }, // the last layer after reduction is the 3x3 sets
+  '5x5': { Reduction: ['Edge parity'] },
   Pyraminx: { L4E: ['L4E'] },
 };
 const ALG_EVENTS = (() => {
@@ -236,14 +236,13 @@ const ALG_EVENTS = (() => {
     groups[g].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)); // keeps the order inside a group
   }
   /* Bigger cubes and Pyraminx. Their algs are checked by separate simulators, not by cube.js, so their kind is 'text'. */
-  const copy = prefix => Object.fromEntries(['2-look OLL', 'OLL', '2-look PLL', 'PLL'].map(g => [g, three[g].map(c => ({ ...c, id: prefix + c.id }))]));
   const big4 = {
     Parity: list('P4', '', 'text', `
     OLL parity: r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2
-    PLL parity: Uw2 Rw2 U2 r2 U2 Rw2 Uw2`), ...copy('4x4 '),
+    PLL parity: Uw2 Rw2 U2 r2 U2 Rw2 Uw2`),
   };
   const big5 = { 'Edge parity': list('P5', '', 'text', `
-    Edge parity: r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2`), ...copy('5x5 ') };
+    Edge parity: r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2`) };
   const pyraminx = { L4E: list('L4E', 'L4E ', 'text', `
     1: R U' R'
     2: R U R'

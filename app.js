@@ -210,6 +210,7 @@ function render() {
   if (compOnly) push('Official average (best per competition)', perComp(solves, v)); // official averages only, one per competition
   else for (const n of parseSizes()) push(`Average of ${n}`, Stats.rolling(times, n, dnfMode));
   const tr = (cells, tag) => { const r = el('tr'); r.append(...cells.map(c => el(tag, c))); return r; };
+  if (compOnly) for (const r of rows) r[0] = { Single: 'Best single', 'Official average (best per competition)': 'Best official average' }[r[0]] || r[0]; // table names for competition results
   $('table').replaceChildren(tr(['', 'Current', 'Best', 'Set at solve', 'Times improved'], 'th'), ...rows.map(r => tr(r, 'td')));
   view = { lo, solves, series };
 
@@ -217,15 +218,18 @@ function render() {
   $('charts').replaceChildren();
   plots = [];
   if (pair) { // In and out of comp: only the charts that compare the two
-    card('Distribution, in comp and out of comp', WCA.compareChart(pair.out, pair.in), [['--s1', 'Out of comp'], ['--s2', 'In comp']]);
+    card('Distribution, in comp and out of comp', WCA.compareChart(pair.out, pair.in), [['--s1', 'Out of comp'], ['--s2', 'In comp']], 'How your times spread out, as a share of each side’s solves; bars further left are faster.');
     for (const [title, plot, legend, note] of Compare.cards(pair)) card(title, plot, legend, note);
     return draw();
   }
-  for (const s of series) card(s.label, lineChart(s, lo), [['--s1', s.label], ['--s2', 'Best so far']]);
-  if (compOnly) { const years = compsPerYear(solves, v); if (years.length) card('Competitions per year', barChart(years, 'competitions')); }
-  card('Distribution', barChart(histogram(times)));
+  const explain = label => (label === 'Single' ? 'Every solve in order, with your best single so far.'
+    : label.startsWith('Official') ? 'Your best official average at each competition, held until the next one, with your record so far.'
+    : `Your rolling ${label.toLowerCase()} (fastest and slowest 5% left out), with your best so far.`);
+  for (const s of series) card(s.label, lineChart(s, lo), [['--s1', s.label], ['--s2', 'Best so far']], explain(s.label));
+  if (compOnly) { const years = compsPerYear(solves, v); if (years.length) card('Competitions per year', barChart(years, 'competitions'), null, 'How many competitions you went to each year.'); }
+  card('Distribution', barChart(histogram(times)), null, 'How many solves fall in each time range; the further left the bars, the faster.');
   const days = activity(solves);
-  if (days.length) card('Solves per day', barChart(days));
+  if (days.length) card('Solves per day', barChart(days), null, 'How many solves you did each day.');
   draw();
 }
 // How many competitions there were each year, counting years with none so gaps show.
@@ -548,6 +552,9 @@ addEventListener('drop', e => {
 });
 new ResizeObserver(draw).observe(document.body);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+addEventListener('themechange', draw); // charts are drawn with the theme's colours
+$('theme').value = Theme.get();
+$('theme').onchange = () => { Theme.set($('theme').value); $('theme').blur(); };
 WCA.init();
 (async () => {
   $('sizes').value = '5, 12, 50, 100';

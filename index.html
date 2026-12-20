@@ -53,13 +53,13 @@
 <div id="page-trainer" class="page" hidden>
   <div id="trhome">
     <h1>Alg trainer</h1>
-    <p class="note">Pick a set to train. Your progress is the cases you have marked learnt or learning.</p>
+    <p class="note">Pick a set to train. Your progress is the cases you have marked learnt or learning. New to move letters? <button type="button" id="trnotation2" class="link">Open the notation helper</button>.</p>
     <section id="trcontinue" class="card"></section>
     <div id="trtotals"></div>
     <div id="trevents"></div>
   </div>
   <div id="trtrain" hidden>
-  <div class="trhead"><button type="button" id="trhomebtn">← Home</button><h1 id="trtitle">Alg trainer</h1><button type="button" id="trsheetbtn">Alg sheet of learning</button></div>
+  <div class="trhead"><button type="button" id="trhomebtn">← Home</button><h1 id="trtitle">Alg trainer</h1><button type="button" id="trsheetbtn">Alg sheet of learning</button><button type="button" id="trnotation">Notation</button></div>
   <div id="trbar">
     <label>Event<select id="trevent"></select></label>
     <label id="trmethodbox">Method<select id="trmethod"></select></label>
@@ -89,7 +89,7 @@
       <label>Difficulty<select id="trlistband"><option value="all">All</option><option value="easy">Easy (under 4.5)</option><option value="medium">Medium (4.5 to 5.9)</option><option value="hard">Hard (6 and up)</option></select></label>
       <label>Case group<select id="trlistgroup"></select></label>
     <label>Cases<select id="trlistshow"><option value="all">All</option><option value="new">Not learnt</option><option value="learning">Learning</option><option value="learnt">Learnt</option></select></label>
-      <label>Sort by<select id="trsort"><option value="set">Case group</option><option value="name">Case name (A to Z)</option><option value="nameDesc">Case name (Z to A)</option><option value="diff">Case difficulty (low to high)</option><option value="diffDesc">Case difficulty (high to low)</option><option value="eff">Alg efficiency (low to high)</option><option value="effDesc">Alg efficiency (high to low)</option></select></label>
+      <label>Sort by<select id="trsort"><option value="set">Case group</option><option value="name">Case name (A to Z)</option><option value="nameDesc">Case name (Z to A)</option><option value="diff">Case difficulty (low to high)</option><option value="diffDesc">Case difficulty (high to low)</option><option value="eff">Alg efficiency (low to high)</option><option value="effDesc">Alg efficiency (high to low)</option><option value="chanceDesc">Chance (most common first)</option><option value="chance">Chance (rarest first)</option></select></label>
       <label class="check"><input id="trlistpic" type="checkbox">Show pictures</label>
     </div>
     <p id="trsum" class="note"></p>
@@ -147,10 +147,14 @@
   </div>
   <div class="actions"><button type="button" id="accclose">Close</button></div></div></dialog>
 <div id="sheet" hidden></div>
+<dialog id="notdlg" aria-labelledby="nottitle"><div class="notwrap"><h2 id="nottitle">Notation</h2>
+  <p class="note">Each picture is a solved cube (yellow top, green front) just after that move. The bright stickers are the layer that turned.</p>
+  <div id="notbody"></div>
+  <div class="actions"><button type="button" id="notclose">Close</button></div></div></dialog>
 <dialog id="algdlg" aria-labelledby="algname"><div class="algbody"><h2 id="algname"></h2>
   <div id="algpic"></div><div id="algtext"></div><p id="algnote" class="note"></p>
   <label id="algpickbox">Alg<select id="algpick"></select></label>
-  <div class="actions center"><button type="button" id="alguse" class="primary">Train with this alg</button><button type="button" id="algalt">Set as secondary</button><button type="button" id="algclose">Close</button></div></div></dialog>
+  <div class="actions center"><button type="button" id="alguse" class="primary">Train with this alg</button><button type="button" id="algalt">Set as secondary</button><button type="button" id="algnotation">Notation</button><button type="button" id="algclose">Close</button></div></div></dialog>
 <dialog id="evdlg" aria-labelledby="evtitle"><div class="evbody"><h2 id="evtitle">Name and event</h2>
   <p class="note">Rename the imported sessions if you like, and choose their event. The event lets Cubestats compare them with your WCA results and group them into a full event. You can change it later in the session manager.</p>
   <div id="evlist"></div>
@@ -158,6 +162,6 @@
 <dialog id="ask" aria-labelledby="asktext"><p id="asktext"></p>
   <div class="actions"><button type="button" id="askno">Cancel</button><button type="button" id="askyes" class="primary"></button></div></dialog>
 <div id="tip" hidden></div>
-<script src="stats.js"></script><script src="import.js"></script><script src="sync.js"></script><script src="wca.js"></script><script src="compare.js"></script><script src="app.js"></script><script src="manager.js"></script><script src="cube.js"></script><script src="alts.js"></script><script src="algs.js"></script><script src="trainer.js"></script>
+<script src="stats.js"></script><script src="import.js"></script><script src="sync.js"></script><script src="wca.js"></script><script src="compare.js"></script><script src="app.js"></script><script src="manager.js"></script><script src="cube.js"></script><script src="notation.js"></script><script src="alts.js"></script><script src="algs.js"></script><script src="trainer.js"></script>
 </body>
 </html>

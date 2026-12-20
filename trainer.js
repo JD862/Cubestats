@@ -33,9 +33,27 @@ const Trainer = (() => {
   const isLearning = c => st.learning.includes(c.id) && !isLearnt(c);
   const hasStatus = (c, show) => (show === 'learnt' ? isLearnt(c) : show === 'learning' ? isLearning(c) : show === 'new' ? !isLearnt(c) : show === 'marked' ? isLearnt(c) || isLearning(c) : true);
   const resultsOf = c => st.results[c.id] || [];
-  const level = c => Cube.difficulty(algOf(c), st.event === 'OH');
-  const effOf = (c, a = algOf(c)) => Cube.efficiency(a, options(c), st.event === 'OH');
-  const scores = (c, a) => `difficulty ${Cube.difficulty(a, st.event === 'OH').toFixed(1)}, efficiency ${effOf(c, a).toFixed(1)}`;
+  const afterOll = c => c.kind === 'pll' || c.kind === 'cpll'; // PLL algs that reuse OLL moves are easier for someone who knows OLL
+  const level = c => Cube.difficulty(algOf(c), st.event === 'OH', afterOll(c));
+  const effOf = (c, a = algOf(c)) => Cube.efficiency(a, options(c), st.event === 'OH', afterOll(c));
+  const scores = (c, a) => `difficulty ${Cube.difficulty(a, st.event === 'OH', afterOll(c)).toFixed(1)}, efficiency ${effOf(c, a).toFixed(1)}`;
+  // Chance of meeting a case: its share of all the states its set covers, the solved (skip) state included.
+  // Worked out from the original alg, per set and kind, since 2-look sets mix stages.
+  const chances = new Map();
+  function chanceOf(c) {
+    if (!c.kind || isText(c) || !c.set) return null;
+    if (!chances.has(c.id)) {
+      // A PBL case like "Adjacent / solved" also covers its upside-down twin. The CLL set leaves out the two cases that are already oriented, so its total is fixed.
+      const twin = x => (x.kind === 'pbl' && new Set(x.name.replace(/^PBL /, '').split(' / ')).size > 1 ? 2 : 1);
+      const set = (ALG_EVENTS[st.event] || {})[c.set] || [], same = set.filter(x => x.kind === c.kind), count = x => Cube.orbit(x.kind, Cube.invert(Cube.parse(x.alg))) * twin(x);
+      const total = { cll: 648 }[c.kind] || same.reduce((a, x) => a + count(x), Cube.orbit(c.kind, []));
+      for (const x of same) chances.set(x.id, count(x) ? [count(x), total] : null);
+    }
+    return chances.get(c.id) || null;
+  }
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const chanceText = c => { const p = chanceOf(c); if (!p) return ''; const g = gcd(p[0], p[1]); return `${p[0] / g}/${p[1] / g}`; };
+  const chancePct = c => { const p = chanceOf(c); return p ? `${(100 * p[0] / p[1]).toFixed(p[0] / p[1] < 0.1 ? 2 : 1)}%` : ''; };
   const bandOf = d => (d < 4.5 ? 'easy' : d < 6 ? 'medium' : 'hard');
   const sorted = () => st.order === 'easy' || st.order === 'hard';
   const byLevel = (a, b) => (st.order === 'hard' ? level(b) - level(a) : level(a) - level(b));
@@ -60,7 +78,10 @@ const Trainer = (() => {
     name: byName, nameDesc: (a, b) => byName(b, a),
     diff: (a, b) => level(a) - level(b) || byName(a, b), diffDesc: (a, b) => level(b) - level(a) || byName(a, b),
     eff: (a, b) => effOf(a) - effOf(b) || byName(a, b), effDesc: (a, b) => effOf(b) - effOf(a) || byName(a, b),
+    // cases with no chance (F2L, custom algs, other puzzles) go last either way
+    chanceDesc: (a, b) => share(b, -1) - share(a, -1) || byName(a, b), chance: (a, b) => share(a, 2) - share(b, 2) || byName(a, b),
   };
+  const share = (c, none) => { const p = chanceOf(c); return p ? p[0] / p[1] : none; };
   const listed = () => {
     const list = cases().filter(c => matches(c, st.listBand, st.listShow, st.listGroup)), order = caseGroups();
     return list.sort(SORTS[st.sort] || ((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b))));
@@ -225,12 +246,12 @@ const Trainer = (() => {
     sel.value = alg;
     const show = () => {
       const a = sel.value, state = setupState(c, Cube.invert(Cube.parse(a))), main = mainAlg(c), alt = st.alt[c.id], p = el('p', null, 'bigalg');
-      p.append(...(Cube.grouped(a).match(/\([^)]*\)|\S+/g) || []).map(m => el('span', m)));
+      p.append(...(Cube.grouped(a).match(/\([^)]*\)|\S+/g) || []).map(m => { const s = el('span', m); s.title = m.replace(/[()]/g, '').split(' ').map(t => `${t}: ${Notation.describe(t)}`).join('\n'); return s; })); // hover a group to read its moves
       $('algname').textContent = c.name;
       $('algpic').replaceChildren(...(view(c, state) ? [picture(c, state, 170)] : []));
       $('algtext').replaceChildren(p);
       const role = a === main ? 'Main alg' : a === alt ? 'Secondary alg' : 'Not chosen';
-      $('algnote').textContent = `${groupOf(c)}. D${scores(c, a).slice(1)}. ${role}${a === algOf(c) ? ', training with this' : ''}.`;
+      $('algnote').textContent = `${groupOf(c)}. D${scores(c, a).slice(1)}.${chanceOf(c) ? ` Chance ${chanceText(c)} (${chancePct(c)}).` : ''} ${role}${a === algOf(c) ? ', training with this' : ''}.`;
       $('alguse').disabled = a === algOf(c);
       $('algalt').disabled = a === main || a === alt;
     };
@@ -257,14 +278,14 @@ const Trainer = (() => {
     $('trsum').textContent = `${set.filter(isLearnt).length} of ${set.length} learnt, ${set.filter(isLearning).length} learning. Training ${on.length}, showing ${all.length}. ${done.length.toLocaleString()} attempts, average ${format(s.average)}, ${(done.length - times.length).toLocaleString()} missed.`;
     picked = new Set(all.filter(c => picked.has(c.id)).map(c => c.id)); // only listed cases can stay selected
     const head = el('tr');
-    for (const h of ['Learnt', 'Learning', 'Case', 'Group', 'Algorithm', 'Diff.', 'Eff.', 'Tries', 'Avg', '']) head.append(el('th', h));
+    for (const h of ['Learnt', 'Learning', 'Case', 'Group', 'Algorithm', 'Diff.', 'Eff.', 'Chance', 'Tries', 'Avg', '']) head.append(el('th', h));
     let heading = null;
     $('trtable').replaceChildren(head, ...all.flatMap(c => {
       const extra = [];
       if (!SORTS[st.sort] && heading !== groupOf(c)) { // a heading above each case group in the default order
         heading = groupOf(c);
         const members = set.filter(x => groupOf(x) === heading), h = el('tr', null, 'trgroup'), th = el('th', `${heading} `);
-        th.colSpan = 10;
+        th.colSpan = 11;
         th.append(el('span', `${members.filter(isLearnt).length} of ${members.length} learnt`));
         h.append(th);
         extra.push(h);
@@ -348,6 +369,9 @@ const Trainer = (() => {
       const d = level(c);
       cell(d.toFixed(1));
       cell(effOf(c).toFixed(1));
+      const ch = el('span', chanceText(c) || '–', 'trchance');
+      if (chanceOf(c)) ch.title = `${chancePct(c)} of the time`;
+      cell(ch);
       cell(String(x.n));
       cell(format(x.avg));
       const menu = el('select');
@@ -537,41 +561,63 @@ const Trainer = (() => {
 
   /* ---------- printable alg sheet ---------- */
   // A sheet of every case marked learning in one event, laid out like a printed alg list. The browser's print window saves it as a PDF.
-  function openSheet(event) {
-    const was = st.event;
-    st.event = event; // the helpers below read the event from st
-    const list = [...allCases(), ...customCases()].filter(isLearning);
-    const bySet = new Map();
+  // Runs fn as if `event` were the chosen one, for the helpers that read the event from st.
+  const during = (event, fn) => { const was = st.event; st.event = event; try { return fn(); } finally { st.event = was; } };
+  const learningIn = event => during(event, () => [...allCases(), ...customCases()].filter(isLearning));
+  // The sections of one cube: its cases marked learning, by set. `named` puts the cube's name in the headings.
+  function sheetSections(event, named) {
+    const bySet = new Map(), out = [], list = learningIn(event);
     for (const c of list) { const k = c.set || 'Custom'; if (!bySet.has(k)) bySet.set(k, []); bySet.get(k).push(c); }
-    const sheet = $('sheet'), body = el('div', null, 'sheetbody');
-    const head = el('header', null, 'sheethead');
-    head.append(el('h1', `${event} algs I'm learning`), el('p', `${list.length} case${list.length === 1 ? '' : 's'} · ${dayKey(new Date())}`));
-    body.append(head);
-    if (!list.length) body.append(el('p', `No ${event} cases are marked learning yet. Tick Learning in the case list, then come back.`, 'sheetempty'));
     for (const [set, cs] of bySet) {
       const sec = el('section', null, 'sheetset'), grid = el('div', null, 'sheetgrid');
-      sec.append(el('h2', `${set} (${cs.length})`));
+      sec.append(el('h2', `${named ? event + ' · ' : ''}${set} (${cs.length})`));
       for (const c of cs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
         const card = el('article', null, 'sheetcard'), state = setupState(c), alg = algOf(c), other = [mainAlg(c), st.alt[c.id]].find(a => a && a !== alg);
         if (state && view(c, state)) card.append(picture(c, state, 84));
         const text = el('div', null, 'sheettext');
         // each bracketed group stays on one line
         const algLine = (a, cls, lead = '') => { const p = el('p', lead, cls); for (const g of Cube.grouped(a).match(/\([^)]*\)|\S+/g) || []) p.append(el('span', g), ' '); return p; };
-        text.append(el('h3', c.name), algLine(alg, 'sheetalg'));
+        const name = el('h3', c.name);
+        if (chanceOf(c)) { const ch = el('span', chanceText(c), 'sheetchance'); ch.title = 'Chance of this case'; name.append(' ', ch); }
+        text.append(name, algLine(alg, 'sheetalg'));
         if (other) text.append(algLine(other, 'sheetalt', 'Also: '));
         card.append(text);
         grid.append(card);
       }
       sec.append(grid);
-      body.append(sec);
+      out.push(sec);
     }
-    st.event = was;
+    return out;
+  }
+  // The printable sheet. It opens with one cube ticked; any other cubes with cases marked learning can be added.
+  function openSheet(event) {
+    const sheet = $('sheet'), body = el('div', null, 'sheetbody'), counts = new Map(Object.keys(ALG_EVENTS).map(e => [e, learningIn(e).length]));
+    const picks = el('fieldset', null, 'sheetpick'), chosen = new Set(counts.get(event) ? [event] : []);
+    picks.append(el('legend', 'Cubes to include'));
+    for (const [e, n] of counts) {
+      const box = el('input'), l = el('label');
+      box.type = 'checkbox';
+      box.checked = chosen.has(e);
+      box.disabled = !n;
+      box.onchange = () => { if (box.checked) chosen.add(e); else chosen.delete(e); draw(); };
+      l.append(box, `${e} (${n})`);
+      if (!n) l.title = `No ${e} cases are marked learning`;
+      picks.append(l);
+    }
+    function draw() {
+      const events = [...counts.keys()].filter(e => chosen.has(e)), n = events.reduce((a, e) => a + counts.get(e), 0), head = el('header', null, 'sheethead');
+      const names = events.length > 1 ? `${events.slice(0, -1).join(', ')} and ${events.at(-1)}` : events[0] || '';
+      head.append(el('h1', names ? `${names} algs I'm learning` : "Algs I'm learning"), el('p', `${n} case${n === 1 ? '' : 's'} · ${dayKey(new Date())}`));
+      body.replaceChildren(head, ...events.flatMap(e => during(e, () => sheetSections(e, events.length > 1))));
+      if (!n) body.append(el('p', [...counts.values()].some(Boolean) ? (counts.get(event) ? 'Tick at least one cube above.' : `No ${event} cases are marked learning yet. Tick another cube above.`) : 'No cases are marked learning yet. Tick Learning in the case list, then come back.', 'sheetempty'));
+      print.disabled = !n;
+    }
     const bar = el('div', null, 'sheetbar'), print = el('button', 'Print / Save as PDF', 'primary'), close = el('button', 'Close');
     print.type = close.type = 'button';
-    print.disabled = !list.length;
     print.onclick = () => print_();
     close.onclick = closeSheet;
-    bar.append(el('p', 'In the print window, choose "Save as PDF" to keep a copy.', 'note'), print, close);
+    bar.append(picks, el('p', 'In the print window, choose "Save as PDF" to keep a copy.', 'note'), print, close);
+    draw();
     sheet.replaceChildren(bar, body);
     sheet.hidden = false;
     document.body.classList.add('sheeton');
@@ -715,6 +761,9 @@ const Trainer = (() => {
     for (const p of ['stats', 'trainer']) $('nav-' + p).onclick = () => { if (p === 'trainer' && onPage()) return goHome(); showPage(p); }; // clicking Alg trainer again goes home
     $('trhomebtn').onclick = goHome;
     $('trsheetbtn').onclick = () => openSheet(st.event);
+    $('trnotation').onclick = $('trnotation2').onclick = $('algnotation').onclick = () => Notation.open();
+    $('notclose').onclick = () => $('notdlg').close();
+    $('notdlg').onclick = e => { if (e.target === $('notdlg')) $('notdlg').close(); };
     addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
     $('trmethod').onchange = () => { st.methods = { ...st.methods, [st.event]: $('trmethod').value }; $('trmethod').blur(); refresh(); store(); };
     $('trset').onchange = () => { st.groups = { ...st.groups, [st.event]: $('trset').value }; $('trset').blur(); refresh(); store(); };

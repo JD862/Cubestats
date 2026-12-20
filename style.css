@@ -171,9 +171,13 @@ button.alg:hover{text-decoration:underline}
 /* alg sheet: shown over the page, and the only thing printed */
 #trsheetbtn{margin-left:auto}
 body.sheeton>*:not(#sheet){display:none!important}
-#sheet{flex:1;padding:20px;background:#fff;color:#111;min-height:100vh}
+#sheet{color-scheme:light;flex:1;padding:20px;background:#fff;color:#111;min-height:100vh}
 .sheetbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:900px;margin:0 auto 16px;padding:10px 12px;border:1px solid #ccc;border-radius:8px;background:#f4f4f1}
 .sheetbar .note{flex:1;min-width:200px;margin:0;color:#444}
+.sheetpick{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;padding:0;border:0;min-width:0}
+.sheetpick legend{padding:0;margin-bottom:4px;font-size:13px;color:#444}
+.sheetpick label{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;font-size:14px;color:#111}
+.sheetpick label:has(:disabled){color:#767676}
 .sheetbar button{background:#fff;color:#111;border-color:#bbb}
 .sheetbar .primary{background:#111;color:#fff}
 .sheetbody{max-width:900px;margin:0 auto}
@@ -186,6 +190,7 @@ body.sheeton>*:not(#sheet){display:none!important}
 .sheetcard{display:flex;gap:10px;align-items:center;border:1px solid #bbb;border-radius:6px;padding:8px;break-inside:avoid;page-break-inside:avoid}
 .sheetcard svg{flex:none}
 .sheettext h3{font-size:13px;margin:0 0 4px}
+.sheetchance{font-weight:400;font-size:11px;color:#555;margin-left:4px}
 .sheetalg{margin:0;font:600 14px/1.35 ui-monospace,Consolas,monospace}
 .sheetalt{margin:4px 0 0;font:12px/1.3 ui-monospace,Consolas,monospace;color:#555}
 @media print{
@@ -202,3 +207,18 @@ body.sheeton>*:not(#sheet){display:none!important}
 #themebox select{font-size:14px;padding:5px 8px;width:100%}
 #themebox+#syncbox{margin-top:0}
 @media(max-width:640px){#themebox{margin:0 0 0 auto;padding:0;flex-direction:row;align-items:center;gap:6px}#themebox select{width:auto}#themebox+#syncbox{margin-left:8px}}
+#trnotation{margin-left:0}
+#notdlg{width:min(880px,95vw);padding:0}
+.notwrap{padding:18px 20px}
+.notwrap h2{margin:0 0 4px}
+.notgroup h3{margin:16px 0 2px;font-size:15px}
+.notgroup .note{margin:0 0 8px}
+.notgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.notcard{display:grid;justify-items:center;gap:2px;padding:8px;border:1px solid var(--line);border-radius:8px;text-align:center}
+.notcard b{font:700 18px ui-monospace,Consolas,monospace}
+.notcard span{font-size:12px;color:var(--ink2)}
+.notwrap .actions{margin-top:14px;justify-content:flex-end}
+.note .link{padding:0;font-size:inherit;text-decoration:underline}
+.notcard.wide{grid-column:span 2}
+.notpair{display:flex;align-items:center;gap:6px}
+.notcard .notarrow{font-size:20px;color:var(--ink2)}

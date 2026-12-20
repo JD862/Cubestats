@@ -76,19 +76,50 @@ const Cube = (() => {
   const IN_GROUP = 0.65; // moves inside an easy sequence take this much of their usual effort
   const known = new Map();
   // Number of moves and total effort of an alg.
-  function measure(text, oneHanded) {
-    const id = (oneHanded ? 'OH ' : '') + text;
+  // afterOll: the alg is learnt after OLL (PLL), so runs of moves from OLL algs count as familiar.
+  function measure(text, oneHanded, afterOll) {
+    const id = (oneHanded ? 'OH ' : '') + (afterOll ? 'PLL ' : '') + text;
     if (known.has(id)) return known.get(id);
     const table = oneHanded ? OH_EFFORT : EFFORT, one = m => (table[m[1] === 'w' ? m[0].toLowerCase() : m[0]] || 1) + (m.includes('2') ? 0.3 : 0), groups = split(text);
-    const r = { moves: groups.flat().length, effort: groups.reduce((a, g) => a + g.reduce((x, m) => x + one(m), 0) * (g.length > 1 ? IN_GROUP : 1), 0) };
+    const easy = afterOll ? familiar(groups.flat()) : [], tPerm = afterOll ? inTPerm(groups.flat()) : [];
+    let at = 0;
+    const r = { moves: groups.flat().length, effort: groups.reduce((a, g) => {
+      const w = g.length > 1 || easy[at] ? IN_GROUP : 1, less = g.reduce((x, m) => x + (tPerm[at++] ? one(m) * (w - IN_T_PERM) : 0), 0);
+      return a + g.reduce((x, m) => x + one(m), 0) * w - less;
+    }, 0) };
     known.set(id, r);
     return r;
   }
+  // Moves that are part of a run of FAMILIAR or more moves taken from an OLL alg: someone who knows OLL turns these from memory, like an easy sequence.
+  // (The T perm, for example, has the middle of OLL 30 in it.)
+  const FAMILIAR = 7;
+  // Moves in a run of MOST_OF_T or more moves of the T perm, which is learnt early. The F perm is 13 of its 14 moves plus a setup.
+  const MOST_OF_T = 10, IN_T_PERM = 0.5;
+  function inTPerm(m) {
+    const t = ALG_SETS.PLL.find(c => c.id === 'PLL T').alg.match(/\S+/g);
+    return m.join(' ') === t.join(' ') ? [] : shared(m, t, MOST_OF_T);
+  }
+  // Which moves of m are in a run of at least `least` moves that also appears in o.
+  function shared(m, o, least, hit = m.map(() => false)) {
+    for (let i = 0; i < m.length; i++) for (let j = 0; j < o.length; j++) {
+      let k = 0;
+      while (i + k < m.length && j + k < o.length && m[i + k] === o[j + k]) k++;
+      if (k >= least) hit.fill(true, i, i + k);
+    }
+    return hit;
+  }
+  let ollMoves = null;
+  function familiar(m) {
+    ollMoves ||= (typeof ALG_SETS === 'undefined' ? [] : ALG_SETS.OLL).map(c => String(c.alg).match(/[UDRLFBudrlfbMESxyz]w?[23]?'?/g) || []);
+    const easy = m.map(() => false);
+    for (const o of ollMoves) shared(m, o, FAMILIAR, easy);
+    return easy;
+  }
   const tenth = (v, lo) => Math.round(Math.min(10, Math.max(lo, v)) * 10) / 10;
-  const difficulty = (text, oneHanded) => tenth(1 + (measure(text, oneHanded).effort - 2) * 0.5, 1);
+  const difficulty = (text, oneHanded, afterOll) => tenth(1 + (measure(text, oneHanded, afterOll).effort - 2) * 0.5, 1);
   // Efficiency from 1 to 10: half for how short an alg is next to the shortest one for its case, half for how easy each move is on average.
-  function efficiency(text, algs, oneHanded) {
-    const { moves, effort } = measure(text, oneHanded);
+  function efficiency(text, algs, oneHanded, afterOll) {
+    const { moves, effort } = measure(text, oneHanded, afterOll);
     if (!moves) return 1;
     const shortest = Math.min(moves, ...algs.map(a => measure(a, oneHanded).moves).filter(Boolean));
     return tenth(5 * shortest / moves + 5 * Math.min(1, IN_GROUP * moves / effort), 1);
@@ -154,7 +185,7 @@ const Cube = (() => {
         q[(ax + 2) % 3] += b * 0.46;
         return [(q[0] - q[2]) * 0.866, (q[0] + q[2]) * 0.5 - q[1]];
       });
-      out.push({ pts, f: state[i] });
+      out.push({ pts, f: state[i], i });
     });
     return out;
   }
@@ -171,7 +202,50 @@ const Cube = (() => {
     }
     return cells;
   }
-  return { solved, apply, parse, simplify, invert, turnY, text, grouped, difficulty, efficiency, keepsF2L, reached, maskedF2L, maskedLayer1, isoView, topView };
+  // Real layer turns, slices and rotations included (parse() keeps the centres still instead). Used for notation pictures.
+  const LAYER = {
+    R: [0, [1], 1], L: [0, [-1], 3], U: [1, [1], 1], D: [1, [-1], 3], F: [2, [1], 1], B: [2, [-1], 3],
+    M: [0, [0], 3], E: [1, [0], 3], S: [2, [0], 1], x: [0, [-1, 0, 1], 1], y: [1, [-1, 0, 1], 1], z: [2, [-1, 0, 1], 1],
+    r: [0, [0, 1], 1], l: [0, [-1, 0], 3], u: [1, [0, 1], 1], d: [1, [-1, 0], 3], f: [2, [0, 1], 1], b: [2, [-1, 0], 3],
+  };
+  function applyLayers(state, text) {
+    for (const tok of String(text).match(/\S+/g) || []) {
+      const m = /^([URFLDBMESxyzurfldb])(w?)([23]?)('?)$/.exec(tok);
+      if (!m) throw new Error(`"${tok}" is not a move`);
+      const [ax, layers, dir] = LAYER[m[2] ? m[1].toLowerCase() : m[1]], times = (dir * (m[3] ? +m[3] : 1) * (m[4] ? 3 : 1)) % 4;
+      const next = [];
+      stickers.forEach(({ p, n }, i) => {
+        let q = p, k = n;
+        if (layers.includes(Math.max(-1, Math.min(1, p[ax])))) for (let t = 0; t < times; t++) { q = TURN[ax](q); k = TURN[ax](k); }
+        next[index.get(key(q, k))] = state[i];
+      });
+      state = next;
+    }
+    return state;
+  }
+  // Which stickers a single move turns (true per sticker).
+  function inLayer(move) {
+    const m = /^([URFLDBMESxyzurfldb])(w?)/.exec(move), [ax, layers] = LAYER[m[2] ? m[1].toLowerCase() : m[1]];
+    return stickers.map(({ p }) => layers.includes(p[ax]));
+  }
+  // How many last-layer states look like this case, counting every turn of the top (and, for PBL, bottom) layer before and after it.
+  // The stickers compared, and what about them counts, depend on what the case's alg solves. 0 for kinds with no fixed set of states.
+  const TOP = stickers.map(s => s.p[1] === 1);
+  const LOOK = {
+    oll: [i => TOP[i], v => v === 'U'], eoll: [i => TOP[i] && !CORNER[i], v => v === 'U'], ort: [i => TOP[i] && CORNER[i], v => v === 'U' || v === 'D'],
+    pll: [i => TOP[i], v => v], cpll: [i => TOP[i] && CORNER[i], v => v], cll: [i => TOP[i] && CORNER[i], v => v], pbl: [i => CORNER[i], v => v],
+  };
+  function orbit(kind, moves) {
+    if (!LOOK[kind]) return 0;
+    const [use, look] = LOOK[kind], seen = new Set(), base = solved();
+    const turns = kind === 'pbl' ? [0, 1, 2, 3].flatMap(u => [0, 1, 2, 3].map(d => [{ f: 'U', n: u }, { f: 'D', n: d }])) : [0, 1, 2, 3].map(u => [{ f: 'U', n: u }]);
+    for (const pre of turns) for (const post of turns) {
+      const s = apply(base, [...pre, ...moves, ...post]);
+      seen.add(s.map((v, i) => (use(i) ? String(look(v)) : '')).join());
+    }
+    return seen.size;
+  }
+  return { orbit, applyLayers, inLayer, solved, apply, parse, simplify, invert, turnY, text, grouped, difficulty, efficiency, keepsF2L, reached, maskedF2L, maskedLayer1, isoView, topView };
 })();
 
 const ALG_SETS = (() => {
